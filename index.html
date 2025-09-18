@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Прогноз спроса и выручки — Антон Рясов</title>
+  <meta name="color-scheme" content="dark"/>
+
+  <style>
+    :root{
+      --bg0:#0c0a09; --bg1:#0f1219;
+      --text:#e5e7eb; --muted:#9aa4b2; --line:rgba(255,255,255,.12);
+      --surface:rgba(255,255,255,.06); --surface-2:rgba(255,255,255,.10);
+      --cyan:#22d3ee; --blue:#3b82f6; --violet:#8b5cf6; --orange:#ff7f00; --emerald:#34d399; --amber:#fbbf24;
+      --radius-lg:22px; --radius-md:14px;
+      --shadow-1:0 10px 30px rgba(0,0,0,.35); --glass:saturate(180%) blur(16px);
+    }
+    *{ box-sizing:border-box; }
+    html, body{ height:100%; }
+    body{
+      margin:0; font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, "Helvetica Neue", sans-serif;
+      color:var(--text);
+      background:
+         radial-gradient(60% 40% at 20% 0%, rgba(139,92,246,.14), transparent 60%),
+         radial-gradient(50% 40% at 100% 10%, rgba(34,211,238,.14), transparent 60%),
+         linear-gradient(180deg, var(--bg0), var(--bg1));
+      -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale;
+      overflow-x:hidden;
+    }
+    .aurora{position:fixed;inset:0;z-index:-1;overflow:hidden;filter:saturate(1.12) brightness(1.06)}
+    .orb{position:absolute;border-radius:9999px;mix-blend-mode:screen;filter:blur(90px);will-change:transform;animation:drift 16s ease-in-out infinite alternate}
+    .orb:nth-child(1){top:8%; left:6%; width:740px; height:740px; background:radial-gradient(circle at 30% 30%, rgba(139,92,246,.50), rgba(34,211,238,.35), transparent 70%)}
+    .orb:nth-child(2){top:-12%; right:-10%; width:880px; height:880px; background:radial-gradient(circle at 60% 40%, rgba(34,211,238,.45), rgba(59,130,246,.35), transparent 70%); animation-duration:18s}
+    .orb:nth-child(3){bottom:-8%; right:6%; width:780px; height:780px; background:radial-gradient(circle at 40% 60%, rgba(255,127,0,.40), rgba(244,63,94,.28), transparent 72%); animation-duration:19s}
+    @keyframes drift{from{transform:translate(0,0) scale(1)} to{transform:translate(2vw,-2vh) scale(1.03)}}
+
+    .container{ width:min(1260px,92vw); margin:0 auto; padding:24px 0; }
+    header{ text-align:center; padding:32px 0 8px; }
+    h1{ margin:0; font-weight:900; letter-spacing:-.02em; font-size: clamp(26px, 4.8vw, 46px); line-height:1.1; }
+    .animated-gradient-text{
+      background:linear-gradient(120deg,var(--violet),var(--cyan),var(--orange));
+      background-size:220% 220%;
+      -webkit-background-clip:text; background-clip:text; color:transparent; -webkit-text-fill-color:transparent;
+      animation:moveGradient 7s ease-in-out infinite alternate;
+    }
+    @keyframes moveGradient{0%{background-position:0% 50%}100%{background-position:100% 50%}}
+    .lead{ margin:10px auto 0; color:var(--muted); max-width:980px; }
+
+    .badge{ display:inline-flex; align-items:center; gap:8px; padding:6px 10px; border:1px solid var(--line); border-radius:999px; background:var(--surface); font-size:12px; font-weight:800; }
+
+    .card{ background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-lg); box-shadow:var(--shadow-1); backdrop-filter:var(--glass); -webkit-backdrop-filter:var(--glass); }
+    .card-inner{ padding: clamp(16px, 2.2vw, 24px); }
+
+    .grid{ display:grid; gap:16px; }
+    .grid-2{ grid-template-columns:1fr; }
+    .grid-3{ grid-template-columns:1fr; }
+    .grid-4{ grid-template-columns:1fr; }
+    @media(min-width:980px){
+      .grid-2{ grid-template-columns:1fr 1fr; }
+      .grid-3{ grid-template-columns: repeat(3,1fr); }
+      .grid-4{ grid-template-columns: repeat(4,1fr); }
+    }
+    .row{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .space-between{ display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+    .muted{ color:var(--muted); }
+    .pill{ display:inline-flex; align-items:center; gap:8px; padding:6px 10px; border:1px solid var(--line); border-radius:999px; background:var(--surface); font-size:12px; font-weight:800; }
+
+    .dropzone{ position:relative; border:2px dashed var(--line); border-radius:22px; padding:28px; text-align:center; transition: all .2s ease; cursor:pointer; background: rgba(255,255,255,.04); }
+    .dropzone:hover{ border-color:rgba(255,255,255,.35); background: rgba(255,255,255,.08); }
+    .hidden-input{ position:absolute; inset:0; opacity:0; cursor:pointer; }
+
+    .btn{ appearance:none; border:1px solid var(--line); background: rgba(255,255,255,.06); color:#fff; padding:12px 16px; border-radius:999px; font-weight:800; cursor:pointer; transition:all .2s ease; text-decoration:none; display:inline-flex; align-items:center; gap:8px; }
+    .btn:hover{ transform:translateY(-1px); border-color:rgba(34,211,238,.45); background:rgba(255,255,255,.12); box-shadow:0 0 18px rgba(34,211,238,.18) }
+    .btn.primary{ background:#fff; color:#0b1220; border-color:transparent; }
+    .btn.indigo{ background: var(--blue); color:#fff; border-color: transparent; }
+    .btn.accent{ background: var(--cyan); color:#0b1220; border-color:transparent; }
+    .btn.link{ background: transparent; color: var(--cyan); border-color:transparent; }
+    .btn[disabled]{ opacity:.55; pointer-events:none }
+
+    label{ font-size:12px; color:#cbd5e1; display:block; margin-bottom:4px; }
+    input[type="number"], input[type="range"], select, input[type="text"]{
+      width:100%; padding:10px 12px; border-radius:12px; border:1px solid var(--line); background: rgba(255,255,255,.06); color:var(--text);
+    }
+    input[type="range"]{ padding:0; height:36px; }
+
+    .chart-wrap{ position:relative; height:480px; }
+    .chart-sm{ height:260px; }
+
+    .metric{ background:rgba(30,41,59,.45); border:1px solid rgba(148,163,184,.25); border-radius:16px; padding:18px; position:relative; overflow:hidden; }
+    .metric:before{
+      content:''; position:absolute; inset:auto -40% -60% auto; width:60%; height:140%; transform:rotate(12deg);
+      background: radial-gradient(100% 50% at 50% 50%, rgba(59,130,246,.2), transparent 70%);
+      pointer-events:none;
+    }
+    .metric .label{ color:#cbd5e1; font-size:13px; }
+    .metric .value{ font-size:28px; font-weight:900; margin-top:6px; }
+    .metric .desc{ color:#94a3b8; font-size:12px; margin-top:4px; }
+    .error{ background: rgba(244,63,94,.15); border:1px solid rgba(244,63,94,.45); color:#fecaca; padding:12px 14px; border-radius:14px; display:none; }
+
+    .chip{display:inline-flex; align-items:center; gap:8px; padding:8px 12px; border-radius:999px; border:1px solid var(--line); background:rgba(255,255,255,.06); cursor:pointer; font-weight:700; color:#cbd5e1; transition:.2s}
+    .chip:hover{border-color:rgba(34,211,238,.45); background:rgba(255,255,255,.12)}
+    .chip.active{background:linear-gradient(135deg,var(--cyan),var(--blue)); color:#0b1220; border-color:transparent; box-shadow:0 0 18px rgba(34,211,238,.18)}
+
+    .abctable{width:100%; border-collapse:collapse}
+    .abctable th,.abctable td{padding:10px; border-bottom:1px solid rgba(255,255,255,.08); text-align:left; font-size:13px}
+    .tag{display:inline-block; padding:2px 8px; border-radius:999px; font-weight:800; font-size:12px}
+    .tag.A{background:rgba(34,211,238,.18); color:#7de3f3; border:1px solid rgba(34,211,238,.35)}
+    .tag.B{background:rgba(251,191,36,.18); color:#fde68a; border:1px solid rgba(251,191,36,.35)}
+    .tag.C{background:rgba(239,68,68,.18); color:#fecaca; border:1px solid rgba(239,68,68,.35)}
+    .tag.X{background:rgba(34,197,94,.18); color:#86efac; border:1px solid rgba(34,197,94,.35)}
+    .tag.Y{background:rgba(59,130,246,.18); color:#93c5fd; border:1px solid rgba(59,130,246,.35)}
+    .tag.Z{background:rgba(244,63,94,.18); color:#fecaca; border:1px solid rgba(244,63,94,.35)}
+    .matrix{display:grid; grid-template-columns:repeat(3,1fr); gap:10px}
+    .matrix .cell{background:rgba(255,255,255,.06); border:1px solid var(--line); border-radius:14px; padding:12px; cursor:pointer}
+    .matrix .cell:hover{border-color:rgba(34,211,238,.45)}
+    .matrix .title{font-weight:900; margin-bottom:4px}
+    .hint{background:rgba(255,255,255,.06); border:1px dashed var(--line); border-radius:14px; padding:12px; color:#cbd5e1; font-size:13px}
+
+    .toggles{display:flex; flex-wrap:wrap; gap:10px; align-items:center}
+    .toggle{display:inline-flex; align-items:center; gap:8px; padding:6px 10px; border-radius:999px; border:1px solid var(--line); background:rgba(255,255,255,.06); cursor:pointer}
+    .toggle input{accent-color:#22d3ee}
+  </style>
+</head>
+<body>
+  <div class="aurora"><div class="orb"></div><div class="orb"></div><div class="orb"></div></div>
+
+  <main class="container">
+    <header>
+      <h1><span class="animated-gradient-text">Прогноз спроса и выручки</span> — разработано Антоном Рясовым</h1>
+      <p class="lead">Загрузите CSV/XLSX — инструмент агрегирует данные в месяцы, определит категории и товары, построит прогноз по общему ряду, по категориям и по каждому SKU. Включены доверительные интервалы, бэктест, ABC‑XYZ анализ и экспорт CSV/PDF.</p>
+      <div style="margin-top:12px;">
+        <span class="badge">Auto‑model</span>
+        <span class="badge">Категории и товары</span>
+        <span class="badge">ABC • XYZ • ABC‑XYZ</span>
+        <span class="badge">Экспорт: CSV / PDF</span>
+      </div>
+    </header>
+
+    <!-- Uploader -->
+    <section id="uploader">
+      <div class="dropzone" id="dropzone">
+        <input class="hidden-input" id="file-input" type="file" accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel"/>
+        <div class="row" style="flex-direction:column;">
+          <div style="background:#0f172a; padding:14px; border-radius:50%; border:1px solid var(--line);">
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0l-4 4m4-4l4 4M6 16v2a2 2 0 002 2h8a2 2 0 002-2v-2" stroke="#9ca3af" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <p style="font-weight:800; margin-top:10px;">Перетащите файл сюда или нажмите, чтобы выбрать</p>
+          <p class="muted" style="font-size:13px;">Поддерживается: CSV, XLSX, XLS</p>
+          <div class="row" style="margin-top:12px;">
+            <a id="download-sample" class="btn" href="#" download="forecast-sample.csv">Скачать пример CSV</a>
+            <span class="pill">Минимум: date, demand/sales/units, revenue • Опционально: category, product_name/sku</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:12px;">
+        <div class="card-inner">
+          <strong>Требования к данным:</strong>
+          <div class="grid grid-2" style="margin-top:8px;">
+            <ul class="muted" style="margin:0; padding-left:18px;">
+              <li><b>Форматы:</b> CSV, XLSX, XLS</li>
+              <li><b>Дата:</b> YYYY-MM-DD (день/неделя агрегируются помесячно)</li>
+              <li><b>Спрос:</b> целое число (units)</li>
+              <li><b>Выручка:</b> число (RUB)</li>
+            </ul>
+            <ul class="muted" style="margin:0; padding-left:18px;">
+              <li><b>Синонимы колонок:</b></li>
+              <li>Дата: date/месяц/month/period</li>
+              <li>Спрос: demand/sales/units/quantity</li>
+              <li>Выручка: revenue/income/turnover</li>
+              <li>Категория: category</li>
+              <li>Товар: product_name/product/sku/item</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div id="loading" class="pill" style="margin-top:12px; display:none;">Обработка данных…</div>
+      <div id="err" class="error" style="margin-top:12px;"></div>
+    </section>
+
+    <!-- Report -->
+    <section id="report" style="display:none; margin-top:16px;">
+      <div class="space-between" style="margin-bottom:12px;">
+        <div class="row" style="gap:8px; justify-content:flex-start;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8m-6-6l6 6M14 2v6h6" stroke="#cbd5e1" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <strong id="fname">data.xlsx</strong>
+          <span id="rcount" class="pill"></span>
+        </div>
+        <div class="row">
+          <button id="btn-new" class="btn">Новый файл</button>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="card">
+        <div class="card-inner">
+          <div class="grid grid-4">
+            <div>
+              <label>Горизонт (мес.): <b><span id="hval">6</span></b></label>
+              <input id="horizon" type="range" min="1" max="36" value="6"/>
+            </div>
+            <div>
+              <label>Метод</label>
+              <select id="method">
+                <option value="auto" selected>Auto (MAPE)</option>
+                <option value="hw-multiplicative">Holt–Winters (mult)</option>
+                <option value="hw-additive">Holt–Winters (add)</option>
+                <option value="holt">Holt</option>
+                <option value="ses">SES</option>
+                <option value="linear">Linear</option>
+                <option value="ma">Moving Average</option>
+              </select>
+              <div class="muted" id="mbadge" style="font-size:12px; margin-top:6px;">Auto • выбирается лучшая модель</div>
+            </div>
+            <div>
+              <label>Длина сезонности (m)</label>
+              <select id="season">
+                <option value="12" selected>12 (месяцы)</option>
+                <option value="6">6</option>
+                <option value="4">4</option>
+              </select>
+            </div>
+            <div>
+              <label>Доверительный интервал</label>
+              <select id="ci">
+                <option value="80">80%</option>
+                <option value="90">90%</option>
+                <option value="95" selected>95%</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-4" style="margin-top:8px;">
+            <div>
+              <label><input id="auto-params" type="checkbox" checked/> Автонастройка α/β/γ</label>
+            </div>
+            <div>
+              <label><input id="log-mode" type="checkbox"/> Лог‑преобразование ряда</label>
+            </div>
+            <div>
+              <label>Бэктест (последние N): <b><span id="btval">0</span></b></label>
+              <input id="backtest" type="range" min="0" max="18" value="0"/>
+            </div>
+            <div>
+              <label>Окно MA (k)</label>
+              <input id="mawin" type="number" min="2" max="24" step="1" value="3"/>
+            </div>
+          </div>
+
+          <div class="toggles" style="margin-top:8px;">
+            <label class="toggle"><input type="checkbox" id="tgl-hd" checked> Ист. спрос</label>
+            <label class="toggle"><input type="checkbox" id="tgl-fd" checked> Прогноз спроса</label>
+            <label class="toggle"><input type="checkbox" id="tgl-hr" checked> Ист. выручка</label>
+            <label class="toggle"><input type="checkbox" id="tgl-fr" checked> Прогноз выручки</label>
+            <label class="toggle"><input type="checkbox" id="tgl-tr" checked> Тренд</label>
+            <label class="toggle"><input type="checkbox" id="tgl-ci" checked> Доверит. инт.</label>
+          </div>
+
+          <div class="row" style="justify-content:flex-end; margin-top:8px;">
+            <button id="btn-recalc" class="btn indigo">Пересчитать</button>
+            <button id="btn-export" class="btn accent">Скачать прогноз CSV</button>
+            <button id="btn-pdf" class="btn">Скачать отчет PDF</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPIs -->
+      <div class="grid grid-3" style="margin-top:16px;">
+        <div class="metric"><div class="label">Прогноз выручки</div><div id="k-rev" class="value">—</div><div class="desc">Сумма прогноза на горизонт</div></div>
+        <div class="metric"><div class="label">Прогноз спроса</div><div id="k-dem" class="value">—</div><div class="desc">Сумма прогнозных единиц</div></div>
+        <div class="metric"><div class="label">Рост спроса</div><div id="k-grow" class="value">—</div><div class="desc">Последняя т. прогноза vs первый период</div></div>
+      </div>
+
+      <!-- Общий график -->
+      <div class="card" style="margin-top:16px;">
+        <div class="card-inner">
+          <h3 style="margin:0 0 10px;">Общий ряд: история + прогноз + CI + тренд</h3>
+          <div class="chart-wrap"><canvas id="chart-overall"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Разрезы -->
+      <div class="grid grid-2" style="margin-top:16px;">
+        <div id="cat-card" class="card" style="display:none;">
+          <div class="card-inner">
+            <div class="space-between" style="margin-bottom:8px;">
+              <h3 style="margin:0;">Категории</h3>
+              <div class="row" id="cat-chips" style="gap:8px;"></div>
+            </div>
+            <div class="muted" id="cat-name" style="margin:-6px 0 8px;">—</div>
+            <div class="chart-sm"><canvas id="chart-cat"></canvas></div>
+          </div>
+        </div>
+        <div id="sku-card" class="card" style="display:none;">
+          <div class="card-inner">
+            <div class="space-between" style="margin-bottom:8px;">
+              <h3 style="margin:0;">Товары</h3>
+              <div class="row">
+                <input id="sku-search" type="text" placeholder="Поиск товара…" style="min-width:220px"/>
+                <select id="sku-select" style="min-width:220px"></select>
+              </div>
+            </div>
+            <div class="muted" id="sku-name" style="margin:-6px 0 8px;">—</div>
+            <div class="chart-sm"><canvas id="chart-sku"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Сезонность -->
+      <div id="season-card" class="card" style="display:none; margin-top:16px;">
+        <div class="card-inner">
+          <h3 style="margin:0 0 10px;">Сезонные индексы</h3>
+          <p class="muted" style="margin:0 0 8px;">Для мультипликативной модели — относительно среднего (=1), для аддитивной — абсолютная компонента.</p>
+          <div class="chart-sm"><canvas id="chart-season"></canvas></div>
+        </div>
+      </div>
+
+      <!-- ABC-XYZ -->
+      <div id="abcxyz-card" class="card" style="display:none; margin-top:16px;">
+        <div class="card-inner">
+          <div class="space-between">
+            <h3 style="margin:0;">ABC‑XYZ анализ</h3>
+            <div class="row">
+              <div><label>Порог A (доля)</label><input id="abc-a" type="number" min="0.5" max="0.95" step="0.01" value="0.8" style="width:110px"/></div>
+              <div><label>Порог B</label><input id="abc-b" type="number" min="0.6" max="0.99" step="0.01" value="0.95" style="width:110px"/></div>
+              <div><label>Порог X (CV)</label><input id="xyz-x" type="number" min="0.05" max="1.0" step="0.01" value="0.25" style="width:110px"/></div>
+              <div><label>Порог Y (CV)</label><input id="xyz-y" type="number" min="0.1" max="2.0" step="0.01" value="0.5" style="width:110px"/></div>
+              <button id="abcxyz-recalc" class="btn">Пересчитать</button>
+            </div>
+          </div>
+
+          <div class="grid grid-2" style="margin-top:12px;">
+            <div class="card" style="background:rgba(255,255,255,.05);">
+              <div class="card-inner">
+                <h4 style="margin:0 0 10px;">ABC‑XYZ матрица</h4>
+                <div class="matrix" id="matrix"></div>
+                <div id="matrix-hint" class="hint" style="margin-top:10px;">Нажмите на любую ячейку матрицы — получите рекомендации по управлению группой.</div>
+              </div>
+            </div>
+            <div class="card" style="background:rgba(255,255,255,.05);">
+              <div class="card-inner">
+                <h4 style="margin:0 0 10px;">Scatter: CV vs Avg (размер = выручка)</h4>
+                <div class="chart-sm"><canvas id="chart-scatter"></canvas></div>
+                <div class="hint" style="margin-top:10px;">CV — стабильность (ниже — стабильнее). Рекомендации: X — высокий SLA, Y — умеренные запасы, Z — осторожное пополнение/под заказ.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="background:rgba(255,255,255,.05); margin-top:12px;">
+            <div class="card-inner">
+              <h4 style="margin:0 0 10px;">Таблица SKU с классами ABC‑XYZ</h4>
+              <div style="overflow:auto;">
+                <table class="abctable" id="abcxyz-table">
+                  <thead><tr><th>Товар</th><th>Категория</th><th>ABC</th><th>XYZ</th><th>Выручка</th><th>Доля</th><th>CV</th><th>Avg/мес</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+              <div class="hint" style="margin-top:10px;">
+                A — приоритет наличия; B — баланс; C — короткие партии. AX — «эталон», AZ — высокий вклад, но хаотика (под заказ/умные промо), CZ — вывод/ликвидация.
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <footer style="text-align:center; color:#a9b0be; padding:22px 0 30px; font-size:12px;">
+      Создано с заботой • Антон Рясов • ETS/Holt/SES/Linear/MA • CSV/XLSX • CI • Backtest • ABC‑XYZ • Export CSV/PDF
+    </footer>
+  </main>
+
+  <!-- libs -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+
+  <script>
+  (function(){
+    const $ = (s,root=document)=>root.querySelector(s);
+    const fmtNum = n => new Intl.NumberFormat('ru-RU').format(Math.round(n));
+    const fmtCur = n => new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:0}).format(n);
+    const setErr = (msg)=>{const e=$('#err'); if(!msg){ e.style.display='none'; e.textContent=''; } else { e.style.display='block'; e.textContent=msg; }};
+
+    // Elements
+    const dropzone = $('#dropzone'), fileInput = $('#file-input');
+    const uploader = $('#uploader'), report = $('#report');
+    const loading = $('#loading'), fname = $('#fname'), rcount = $('#rcount');
+    const btnNew = $('#btn-new'), btnRecalc = $('#btn-recalc'), btnCSV=$('#btn-export'), btnPDF=$('#btn-pdf');
+
+    // Controls
+    const horizon = $('#horizon'), hval = $('#hval');
+    const method  = $('#method'),  mbadge = $('#mbadge');
+    const season  = $('#season');
+    const ci      = $('#ci');
+    const autoParams = $('#auto-params');
+    const logMode = $('#log-mode');
+    const backtest = $('#backtest'), btval=$('#btval');
+    const mawin = $('#mawin');
+
+    // Toggles
+    const tgl = {
+      hd: $('#tgl-hd'), fd: $('#tgl-fd'), hr: $('#tgl-hr'), fr: $('#tgl-fr'), tr: $('#tgl-tr'), ci: $('#tgl-ci')
+    };
+    const vis = { hd:true, fd:true, hr:true, fr:true, tr:true, ci:true };
+    Object.keys(tgl).forEach(k=> tgl[k].addEventListener('change', ()=>{ vis[k] = tgl[k].checked; applyVisibilityAll(); }));
+
+    // Charts
+    let chOverall=null, chCat=null, chSku=null, chSeason=null, chScatter=null;
+
+    // Segment UI
+    const catCard=$('#cat-card'), catChips=$('#cat-chips'), catName=$('#cat-name'), catCanvas=$('#chart-cat');
+    const skuCard=$('#sku-card'), skuSearch=$('#sku-search'), skuSelect=$('#sku-select'), skuName=$('#sku-name'), skuCanvas=$('#chart-sku');
+
+    // Season
+    const seasonCard=$('#season-card'), seasonCanvas=$('#chart-season');
+
+    // ABCXYZ
+    const abcCard=$('#abcxyz-card'), abcA=$('#abc-a'), abcB=$('#abc-b'), xyzX=$('#xyz-x'), xyzY=$('#xyz-y'), abcRecalc=$('#abcxyz-recalc');
+    const matrix=$('#matrix'), matrixHint=$('#matrix-hint'), scatterCanvas=$('#chart-scatter'), tableBody=$('#abcxyz-table tbody');
+
+    // Data
+    let items=[]; // normalized raw
+    let months=[]; // 'YYYY-MM-01'
+    let overall=[]; // [{dateObj,label,demand,revenue}]
+    let cats=[], skus=[];
+    let byCat=new Map(), bySku=new Map();
+    let combinedOverall=[]; // for PDF/CSV export
+
+    // Sample CSV
+    const sample = `date,category,product_name,demand,revenue
+2023-01-01,Напитки,Kinza Orange,90,11610
+2023-02-01,Напитки,Kinza Orange,85,10965
+2023-03-01,Напитки,Kinza Orange,95,12255
+2023-04-01,Напитки,Kinza Orange,100,12900
+2023-05-01,Напитки,Kinza Orange,120,15480
+2023-06-01,Напитки,Kinza Orange,150,19350
+2023-07-01,Напитки,Kinza Orange,170,21930
+2023-08-01,Напитки,Kinza Orange,160,20640
+2023-09-01,Напитки,Kinza Orange,110,14190
+2023-10-01,Напитки,Kinza Orange,100,12900
+2023-11-01,Напитки,Kinza Orange,95,12255
+2023-12-01,Напитки,Kinza Orange,180,23220
+2024-01-01,Еда,Пончик с шоколадом,200,15800
+2024-02-01,Еда,Пончик с шоколадом,202,15958
+2024-03-01,Еда,Пончик с шоколадом,204,16116
+2024-04-01,Еда,Пончик с шоколадом,206,16274
+2024-05-01,Еда,Пончик с шоколадом,208,16432
+2024-06-01,Еда,Пончик с шоколадом,210,16590
+2024-07-01,Еда,Пончик с шоколадом,212,16748
+2024-08-01,Еда,Пончик с шоколадом,214,16906
+2024-09-01,Еда,Пончик с шоколадом,216,17064
+2024-10-01,Еда,Пончик с шоколадом,218,17222
+2024-11-01,Еда,Пончик с шоколадом,220,17380
+2024-12-01,Еда,Пончик с шоколадом,222,17538`;
+    $('#download-sample').href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(sample);
+
+    // Utils
+    const num = (v)=>{
+      if(v==null || v==='') return NaN;
+      if(typeof v==='number') return v;
+      const s = String(v).replace(/[^0-9,\.\-]/g,'').replace(',', '.');
+      const n = parseFloat(s);
+      return isFinite(n)? n : NaN;
+    };
+    const mkey = (d)=> d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01';
+    const mdate= (k)=> new Date(k);
+    const mlabel=(d)=> d.toLocaleDateString('ru-RU',{month:'short',year:'numeric'});
+
+    // File load
+    ;['dragenter','dragover'].forEach(evt=> dropzone.addEventListener(evt, e=>{e.preventDefault(); dropzone.style.borderColor='rgba(255,255,255,.35)';}));
+    ;['dragleave','drop'].forEach(evt=> dropzone.addEventListener(evt, e=>{e.preventDefault(); dropzone.style.borderColor='var(--line)';}));
+    dropzone.addEventListener('drop', e=>{
+      const f = e.dataTransfer.files && e.dataTransfer.files[0];
+      if(f) handleFile(f);
+    });
+    dropzone.addEventListener('click', ()=> fileInput.click());
+    fileInput.addEventListener('change', e=>{
+      const f=e.target.files && e.target.files[0];
+      if(f) handleFile(f);
+    });
+    btnNew.addEventListener('click', resetAll);
+
+    function resetAll(){
+      try{
+        uploader.style.display='';
+        report.style.display='none';
+        setErr('');
+        fileInput.value='';
+        [chOverall,chCat,chSku,chSeason,chScatter].forEach(c=>{ if(c){ c.destroy(); }});
+        chOverall=chCat=chSku=chSeason=chScatter=null;
+        catChips.innerHTML=''; skuSelect.innerHTML=''; skuSearch.value='';
+        matrix.innerHTML=''; tableBody.innerHTML='';
+        items=[]; months=[]; overall=[]; cats=[]; skus=[]; byCat.clear(); bySku.clear();
+      }catch(e){console.warn(e);}
+    }
+    function setLoading(v){ loading.style.display = v? 'inline-flex':'none'; }
+
+    async function handleFile(file){
+      setErr(''); setLoading(true);
+      try{
+        const ext = (file.name.split('.').pop()||'').toLowerCase();
+        fname.textContent = file.name;
+        let rows=[];
+        if(ext==='csv'){
+          const text = await file.text();
+          const res = Papa.parse(text,{header:true, dynamicTyping:true, skipEmptyLines:true});
+          rows = res.data;
+        }else if(ext==='xlsx' || ext==='xls'){
+          const ab = await file.arrayBuffer();
+          const wb = XLSX.read(ab, {type:'array', cellDates:true});
+          const ws = wb.Sheets[wb.SheetNames[0]];
+          rows = XLSX.utils.sheet_to_json(ws, {defval:null, raw:false, dateNF:'yyyy-mm-dd'});
+        }else{
+          throw new Error('Поддерживаются только CSV, XLSX, XLS.');
+        }
+
+        items = normalize(rows);
+        if(items.length<4) throw new Error('Недостаточно валидных строк (минимум 4). Проверьте, что есть столбцы date, demand/sales/units, revenue.');
+        rcount.textContent = items.length+' строк';
+
+        buildIndexes(items);
+
+        uploader.style.display='none';
+        report.style.display='';
+
+        renderAll();
+      }catch(err){
+        console.error(err);
+        setErr(err.message||'Ошибка обработки файла.');
+      }finally{
+        setLoading(false);
+      }
+    }
+
+    function normalize(rows){
+      const getKey=(obj,cands)=> Object.keys(obj).find(k=> cands.some(c=> k.toLowerCase().includes(c)));
+      const out=[];
+      for(const r of rows){
+        const kd = getKey(r,['date','дата','period','month','месяц','day','день']);
+        const kq = getKey(r,['demand','sales','units','quantity','продажи','кол-']);
+        const kr = getKey(r,['revenue','income','turnover','выручка','доход','оборот']);
+        if(!kd || !kq || !kr) continue;
+
+        let dval=r[kd], dObj=null;
+        if(dval instanceof Date) dObj=dval;
+        else if(typeof dval==='number'){ const ms=Math.round((dval-25569)*86400*1000); dObj=new Date(ms); }
+        else { const d=new Date(String(dval).replace(/\./g,'-')); if(!isNaN(d.getTime())) dObj=d; }
+        if(!dObj) continue;
+
+        const dem=num(r[kq]); const rev=num(r[kr]);
+        if(!isFinite(dem)) continue;
+        const cat = (getKey(r,['category','кат'])) ? String(r[getKey(r,['category','кат'])]??'—') : '—';
+        const sku = (getKey(r,['product_name','product','sku','item','товар'])) ? String(r[getKey(r,['product_name','product','sku','item','товар'])]??'—') : '—';
+
+        out.push({dateObj:dObj, demand:Math.max(0,dem), revenue:isFinite(rev)?Math.max(0,rev):0, cat, sku});
+      }
+      return out.sort((a,b)=> a.dateObj - b.dateObj);
+    }
+
+    function buildIndexes(items){
+      const set=new Set(items.map(i=> mkey(i.dateObj)));
+      months=Array.from(set.values()).sort();
+      const agg=(flt=null)=>{
+        const map=new Map();
+        for(const it of items){ if(flt && !flt(it)) continue;
+          const k=mkey(it.dateObj);
+          if(!map.has(k)) map.set(k,{dateObj:mdate(k), demand:0, revenue:0});
+          const acc=map.get(k);
+          acc.demand+=it.demand; acc.revenue+=it.revenue;
+        }
+        const arr=Array.from(map.values()).sort((a,b)=> a.dateObj-b.dateObj);
+        return arr.map(d=>({...d,label:mlabel(d.dateObj)}));
+      };
+      overall=agg();
+      const catsSet = new Set(items.map(i=>i.cat).filter(v=>v&&v!=='—'));
+      const skuSet  = new Set(items.map(i=>i.sku).filter(v=>v&&v!=='—'));
+      cats = Array.from(catsSet.values()).sort();
+      skus = Array.from(skuSet.values()).sort();
+      byCat.clear(); cats.forEach(c=> byCat.set(c, agg(it=>it.cat===c)) );
+      bySku.clear(); skus.forEach(s=> bySku.set(s, agg(it=>it.sku===s)) );
+    }
+
+    // Forecasting (robust and simple)
+    function linRegStats(y){
+      const n=y.length, x=y.map((_,i)=>i);
+      let sx=0, sy=0, sxx=0, sxy=0;
+      for(let i=0;i<n;i++){ sx+=x[i]; sy+=y[i]; sxx+=x[i]*x[i]; sxy+=x[i]*y[i]; }
+      const denom=(n*sxx-sx*sx)||1e-9;
+      const slope=(n*sxy-sx*sy)/denom; const intercept=(sy-slope*sx)/n;
+      const ybar=sy/n; let ssTot=0, ssRes=0; const fitted=[];
+      for(let i=0;i<n;i++){ const yhat=slope*x[i]+intercept; fitted.push(yhat); ssTot+=(y[i]-ybar)**2; ssRes+=(y[i]-yhat)**2; }
+      return {slope,intercept,fitted, sse:ssRes, r2:ssTot>0?1-ssRes/ssTot:0};
+    }
+    function SES(y,h,alpha=0.4){
+      let L=y[0]; const fitted=[L];
+      for(let t=1;t<y.length;t++){ L=alpha*y[t]+(1-alpha)*L; fitted.push(L); }
+      const sse=fitted.reduce((s,f,i)=> s+(y[i]-f)**2,0);
+      const fc=Array.from({length:h},()=>L);
+      return {fitted,forecast:fc,sse};
+    }
+    function holt(y,h,alpha=0.4,beta=0.2){
+      const lr=linRegStats(y); let L=lr.intercept, B=lr.slope;
+      const fitted=new Array(y.length).fill(null); let sse=0;
+      for(let t=0;t<y.length;t++){
+        const L1=L,B1=B;
+        if(t>0){ const fh=L1+B1; fitted[t]=fh; sse+=(y[t]-fh)**2; }
+        L=alpha*y[t]+(1-alpha)*(L1+B1);
+        B=beta*(L-L1)+(1-beta)*B1;
+      }
+      const fc=Array.from({length:h},(_,k)=> L+(k+1)*B);
+      return {fitted,forecast:fc,sse};
+    }
+    function seasonalInit(y,m,type){
+      const k=Math.floor(y.length/m); const used=y.slice(0,k*m);
+      if(k===0) return type==='mult'?Array(m).fill(1):Array(m).fill(0);
+      const means=[];
+      for(let c=0;c<k;c++){ const seg=used.slice(c*m,(c+1)*m); means.push(seg.reduce((a,b)=>a+b,0)/m); }
+      const idx=Array(m).fill(0);
+      for(let i=0;i<m;i++){
+        let acc=0, cnt=0;
+        for(let c=0;c<k;c++){ const v=used[c*m+i]; const mu=means[c]; if(mu!==0){ acc+= type==='mult'? v/mu : (v-mu); cnt++; } }
+        idx[i]=cnt? acc/cnt : (type==='mult'?1:0);
+      }
+      if(type==='mult'){ const avg=idx.reduce((a,b)=>a+b,0)/m; return idx.map(v=>v/avg); }
+      const avg=idx.reduce((a,b)=>a+b,0)/m; return idx.map(v=>v-avg);
+    }
+    function HW(y,h,m=12,type='mult',auto=true, a0=0.4,b0=0.2,g0=0.3){
+      const S0=seasonalInit(y,m,type);
+      // Десезонируем начально
+      const de=y.map((v,i)=> type==='mult'? v/(S0[i%m]||1) : v-(S0[i%m]||0) );
+      const lr=linRegStats(de); let L=lr.intercept,B=lr.slope;
+      let alpha=a0, beta=b0, gamma=g0, bestSSE=Infinity, best={};
+      const tryOnce=(A,B,G)=>{
+        let Lc=L,Bc=B, S=S0.slice(), sse=0; const fitted=new Array(y.length).fill(null);
+        for(let t=0;t<y.length;t++){
+          const Stm = t>=m? S[(t-m)%m] : S[t%m];
+          const L1=Lc,B1=Bc;
+          if(t>=m){ const fh = type==='mult'? (L1+B1)*Stm : (L1+B1+Stm); fitted[t]=fh; sse+=(y[t]-fh)**2; }
+          if(type==='mult'){
+            Lc = A * (y[t]/(Stm||1)) + (1-A)*(L1+B1);
+            Bc = B * (Lc-L1) + (1-B)*B1;
+            S[t%m] = G * (y[t]/(Lc||1)) + (1-G)*(Stm||1);
+          }else{
+            Lc = A * (y[t]-(Stm||0)) + (1-A)*(L1+B1);
+            Bc = B * (Lc-L1) + (1-B)*B1;
+            S[t%m] = G * (y[t]-Lc) + (1-G)*(Stm||0);
+          }
+        }
+        return {sse, L:Lc, B:Bc, S, fitted};
+      };
+      if(auto){
+        const As=[0.2,0.4,0.6,0.8], Bs=[0.0,0.2,0.4], Gs=[0.2,0.4,0.6];
+        for(const A of As) for(const B of Bs) for(const G of Gs){
+          const r=tryOnce(A,B,G);
+          if(r.sse<bestSSE){bestSSE=r.sse; alpha=A; beta=B; gamma=G; best=r;}
+        }
+      }else{
+        best=tryOnce(alpha,beta,gamma);
+      }
+      const {L:Lf, B:Bf, S:Sf} = best;
+      const forecast=[];
+      for(let k=1;k<=h;k++){
+        const Sh = Sf[(y.length - m + k)%m] || (type==='mult'?1:0);
+        const val = type==='mult'? ( (Lf + k*Bf) * Sh ) : (Lf + k*Bf + Sh);
+        forecast.push(val);
+      }
+      return {forecast, fitted:best.fitted, alpha,beta,gamma,S:Sf, type:(type==='mult'?'multiplicative':'additive')};
+    }
+    function MA(y,h,k=3){
+      const tmp=y.slice(); const fitted=[];
+      for(let i=0;i<y.length;i++){
+        const w=y.slice(Math.max(0,i-k), i);
+        fitted.push(w.length? w.reduce((s,v)=>s+v,0)/w.length : y[i]);
+      }
+      const fc=[]; for(let j=0;j<h;j++){ const w=tmp.slice(-k); const avg=w.length? w.reduce((s,v)=>s+v,0)/w.length : 0; fc.push(avg); tmp.push(avg); }
+      const sse=fitted.reduce((s,f,i)=> s+(y[i]-f)**2,0);
+      return {forecast:fc, fitted, sse};
+    }
+    function mape(y,f){ const a=[]; for(let i=0;i<y.length;i++){ if(f[i]==null||y[i]===0) continue; a.push(Math.abs((y[i]-f[i])/y[i])); } return a.length? 100*a.reduce((s,v)=>s+v,0)/a.length : 1e9; }
+    function zVal(ci){ return ci==80?1.2816: ci==90?1.6449:1.96; }
+    function resSigmaAdd(y,f){ const r=[]; for(let i=0;i<y.length;i++){ if(f[i]==null) continue; r.push(y[i]-f[i]); } if(!r.length) return 0; const m=r.reduce((s,v)=>s+v,0)/r.length; const v=r.reduce((s,v)=>s+(v-m)*(v-m),0)/r.length; return Math.sqrt(v); }
+    function resSigmaRel(y,f){ const r=[]; for(let i=0;i<y.length;i++){ if(f[i]==null || f[i]===0) continue; r.push(y[i]/f[i]-1); } if(!r.length) return 0; const m=r.reduce((s,v)=>s+v,0)/r.length; const v=r.reduce((s,v)=>s+(v-m)*(v-m),0)/r.length; return Math.sqrt(v); }
+
+    function chooseBest(y,h,m,logF,auto){
+      const Y = logF? y.map(v=> Math.log(Math.max(1e-6,v))) : y.slice();
+      const cand = [];
+      const ses = SES(Y,h,0.4); cand.push({name:'ses', res:ses, mape:mape(Y,ses.fitted)});
+      const ht  = holt(Y,h,0.4,0.2); cand.push({name:'holt', res:ht, mape:mape(Y,ht.fitted)});
+      const hwM = HW(Y,h,m,'mult',auto); cand.push({name:'hw-multiplicative', res:hwM, mape:mape(Y,hwM.fitted)});
+      const hwA = HW(Y,h,m,'add',auto);  cand.push({name:'hw-additive',       res:hwA, mape:mape(Y,hwA.fitted)});
+      const lr  = linRegStats(Y); const lrf = Array.from({length:h},(_,k)=> lr.slope*(Y.length-1+k+1)+lr.intercept);
+      cand.push({name:'linear', res:{forecast:lrf, fitted:lr.fitted, sse:lr.sse}, mape:mape(Y,lr.fitted)});
+      const ma  = MA(Y,h,Math.min(6, Math.max(3, Math.round(m/2)))); cand.push({name:'ma', res:ma, mape:mape(Y,ma.fitted)});
+      cand.sort((a,b)=> a.mape-b.mape);
+      return cand[0];
+    }
+
+    function backExp(arr,logF){ return logF? arr.map(v=> Math.max(0,Math.exp(v))) : arr.map(v=> Math.max(0,v)); }
+
+    function forecast(series, opts){
+      const h=opts.h, m=opts.m, ci=opts.ci, method=opts.method, auto=opts.auto, logF=opts.log;
+      const z=zVal(ci);
+      const yd = series.map(d=>d.demand), yr = series.map(d=>d.revenue);
+      const YD = logF? yd.map(v=>Math.log(Math.max(1e-6,v))): yd;
+      const YR = logF? yr.map(v=>Math.log(Math.max(1e-6,v))): yr;
+
+      function doFit(Y, what){ // returns {forecast,fitted, type?}
+        if(method==='auto') return chooseBest(Y,h,m,logF,auto);
+        if(method==='ses')  return {name:'ses', res: SES(Y,h,0.4)};
+        if(method==='holt') return {name:'holt', res: holt(Y,h,0.4,0.2)};
+        if(method==='hw-multiplicative') return {name:'hw-multiplicative', res: HW(Y,h,m,'mult',auto)};
+        if(method==='hw-additive')       return {name:'hw-additive',       res: HW(Y,h,m,'add',auto)};
+        if(method==='ma')                return {name:'ma',  res: MA(Y,h, Math.max(2,Math.min(24, parseInt(mawin.value,10)||3)))};
+        if(method==='linear'){ const lr=linRegStats(Y); const fc=Array.from({length:h},(_,k)=> lr.slope*(Y.length-1+k+1)+lr.intercept); return {name:'linear', res:{forecast:fc,fitted:lr.fitted}}; }
+        return chooseBest(Y,h,m,logF,auto);
+      }
+      const dfit = doFit(YD,'D'); const rfit = doFit(YR,'R');
+      const fD = backExp(dfit.res.forecast,logF); const fR = backExp(rfit.res.forecast,logF);
+
+      // CI
+      const typeD = (dfit.name||'').includes('hw-') ? (dfit.res.type||'additive') : null;
+      const typeR = (rfit.name||'').includes('hw-') ? (rfit.res.type||'additive') : null;
+      const sigD = typeD==='multiplicative'? resSigmaRel(YD, dfit.res.fitted) : resSigmaAdd(YD, dfit.res.fitted);
+      const sigR = typeR==='multiplicative'? resSigmaRel(YR, rfit.res.fitted) : resSigmaAdd(YR, rfit.res.fitted);
+      const ciD = fD.map(v=> typeD==='multiplicative' ? [Math.max(0,v*(1-z*sigD)), Math.max(0,v*(1+z*sigD))] : [Math.max(0,v - z*sigD), Math.max(0,v + z*sigD)]);
+      const ciR = fR.map(v=> typeR==='multiplicative' ? [Math.max(0,v*(1-z*sigR)), Math.max(0,v*(1+z*sigR))] : [Math.max(0,v - z*sigR), Math.max(0,v + z*sigR)]);
+
+      return {fD, fR, ciD, ciR, used:{d:dfit.name||'auto', r:rfit.name||'auto', typeD, typeR}, seasonal:(dfit.res.S||rfit.res.S||null)};
+    }
+
+    function renderAll(){
+      try{
+        // Overall
+        const h=parseInt(horizon.value,10)||6, m=parseInt(season.value,10)||12, ciLvl=parseInt(ci.value,10)||95;
+        const opts={h,m,ci:ciLvl,method:method.value,auto:autoParams.checked,log:logMode.checked};
+        const res = forecast(overall, opts);
+
+        // Combined labels
+        const last= overall[overall.length-1].dateObj;
+        const fut=[]; for(let i=1;i<=h;i++){ const dt=new Date(last); dt.setMonth(dt.getMonth()+i); fut.push( mlabel(dt) ); }
+        combinedOverall = [
+          ...overall.map(d=>({label:d.label, demand:d.demand, revenue:d.revenue})),
+          ...fut.map((lab,i)=>({label:lab, forecastDemand:res.fD[i], forecastRevenue:res.fR[i],
+                                 d_ci_low:res.ciD[i][0], d_ci_up:res.ciD[i][1], r_ci_low:res.ciR[i][0], r_ci_up:res.ciR[i][1]}))
+        ];
+
+        // KPIs
+        const sumR=res.fR.reduce((s,v)=>s+(v||0),0);
+        const sumD=res.fD.reduce((s,v)=>s+(v||0),0);
+        const growth = overall[0]?.demand? ((res.fD[res.fD.length-1]-overall[0].demand)/overall[0].demand*100) : 0;
+        $('#k-rev').textContent=fmtCur(sumR);
+        $('#k-dem').textContent=fmtNum(sumD)+' шт.';
+        $('#k-grow').textContent=(growth>=0?'+':'')+growth.toFixed(1)+'%';
+
+        // Seasonality
+        if(res.seasonal){
+          seasonCard.style.display='';
+          renderSeason(res.seasonal, res.used.typeD||res.used.typeR||'additive');
+        }else{
+          seasonCard.style.display='none'; if(chSeason){ chSeason.destroy(); chSeason=null; }
+        }
+
+        // Overall chart
+        renderOverallChart(combinedOverall);
+
+        // Categories
+        if(cats.length){
+          catCard.style.display=''; catChips.innerHTML='';
+          cats.forEach((c,i)=>{
+            const b=document.createElement('button'); b.className='chip'+(i===0?' active':''); b.textContent=c;
+            b.addEventListener('click',()=>{ [...catChips.children].forEach(n=>n.classList.remove('active')); b.classList.add('active'); renderCat(c);});
+            catChips.appendChild(b);
+          });
+          renderCat(cats[0]);
+        }else{ catCard.style.display='none'; if(chCat){ chCat.destroy(); chCat=null; } }
+
+        // SKUs
+        if(skus.length){
+          skuCard.style.display=''; skuSelect.innerHTML= skus.map(s=>`<option value="${s.replace(/"/g,'&quot;')}">${s}</option>`).join('');
+          skuName.textContent=skus[0]; renderSku(skus[0]);
+          skuSelect.addEventListener('change',()=>{ skuName.textContent=skuSelect.value; renderSku(skuSelect.value); });
+          skuSearch.addEventListener('input',()=>{
+            const q=skuSearch.value.toLowerCase();
+            const flt=skus.filter(s=>s.toLowerCase().includes(q));
+            skuSelect.innerHTML= flt.map(s=>`<option value="${s.replace(/"/g,'&quot;')}">${s}</option>`).join('');
+            if(flt[0]){ skuSelect.value=flt[0]; skuName.textContent=flt[0]; renderSku(flt[0]); }
+          });
+        }else{ skuCard.style.display='none'; if(chSku){ chSku.destroy(); chSku=null; } }
+
+        // ABC/XYZ
+        if(skus.length){
+          abcCard.style.display=''; renderABCXYZ();
+          abcRecalc.addEventListener('click', renderABCXYZ);
+        }else{ abcCard.style.display='none'; if(chScatter){ chScatter.destroy(); chScatter=null; } }
+
+      }catch(e){
+        console.error(e);
+        setErr('Не удалось построить отчёт: '+e.message);
+      }
+    }
+
+    function renderOverallChart(data){
+      try{
+        if(chOverall){ chOverall.destroy(); chOverall=null; }
+        const labels = data.map(d=>d.label);
+        const dHist = data.map(d=> Number.isFinite(d.demand)? d.demand : null);
+        const rHist = data.map(d=> Number.isFinite(d.revenue)? d.revenue : null);
+        const dFc   = data.map(d=> Number.isFinite(d.forecastDemand)? d.forecastDemand : null);
+        const rFc   = data.map(d=> Number.isFinite(d.forecastRevenue)? d.forecastRevenue : null);
+        const dLow  = data.map(d=> d.d_ci_low ?? null);
+        const dUp   = data.map(d=> d.d_ci_up  ?? null);
+        const rLow  = data.map(d=> d.r_ci_low ?? null);
+        const rUp   = data.map(d=> d.r_ci_up  ?? null);
+
+        const trendD = (()=>{ const y = dHist.filter(v=>v!=null); const lr=linRegStats(y); return labels.map((_,i)=> lr.slope*i+lr.intercept); })();
+        const trendR = (()=>{ const y = rHist.filter(v=>v!=null); const lr=linRegStats(y); return labels.map((_,i)=> lr.slope*i+lr.intercept); })();
+
+        const ctx = $('#chart-overall').getContext('2d');
+        chOverall = new Chart(ctx,{
+          type:'line',
+          data:{ labels, datasets:[
+            {label:'CI спрос (ниж.)', data:dLow, yAxisID:'y', borderColor:'rgba(56,189,248,0)', pointRadius:0, borderWidth:0},
+            {label:`CI спрос ${ci.value}%`, data:dUp, yAxisID:'y', borderColor:'rgba(56,189,248,0)', pointRadius:0, borderWidth:0, fill:{target:'-1', above:'rgba(56,189,248,.12)'}},
+            {label:'Исторический спрос', data:dHist, yAxisID:'y', borderColor:'#38bdf8', backgroundColor:'rgba(56,189,248,.12)', tension:.35, spanGaps:true, pointRadius:0, borderWidth:2},
+            {label:'Прогноз спроса', data:dFc, yAxisID:'y', borderColor:'#38bdf8', backgroundColor:'rgba(56,189,248,.12)', tension:.35, spanGaps:true, pointRadius:0, borderDash:[6,6], borderWidth:2},
+            {label:'Линия тренда (спрос)', data:trendD, yAxisID:'y', borderColor:'#8b5cf6', backgroundColor:'transparent', tension:.2, spanGaps:true, pointRadius:0, borderWidth:2, borderDash:[2,4]},
+
+            {label:'CI выручка (ниж.)', data:rLow, yAxisID:'y1', borderColor:'rgba(52,211,153,0)', pointRadius:0, borderWidth:0},
+            {label:`CI выручка ${ci.value}%`, data:rUp, yAxisID:'y1', borderColor:'rgba(52,211,153,0)', pointRadius:0, borderWidth:0, fill:{target:'-1', above:'rgba(52,211,153,.12)'}},
+            {label:'Историческая выручка', data:rHist, yAxisID:'y1', borderColor:'#34d399', backgroundColor:'rgba(52,211,153,.12)', tension:.35, spanGaps:true, pointRadius:0, borderWidth:2},
+            {label:'Прогноз выручки', data:rFc, yAxisID:'y1', borderColor:'#34d399', backgroundColor:'rgba(52,211,153,.12)', tension:.35, spanGaps:true, pointRadius:0, borderDash:[6,6], borderWidth:2},
+            {label:'Линия тренда (выручка)', data:trendR, yAxisID:'y1', borderColor:'#fbbf24', backgroundColor:'transparent', tension:.2, spanGaps:true, pointRadius:0, borderWidth:2, borderDash:[2,4]},
+          ]},
+          options:{
+            responsive:true, maintainAspectRatio:false,
+            interaction:{mode:'index',intersect:false},
+            plugins:{legend:{labels:{color:'#e6e8ee'}}, tooltip:{backgroundColor:'rgba(18,19,24,.9)', titleColor:'#e5e7eb', bodyColor:'#cbd5e1', borderColor:'rgba(255,255,255,.12)', borderWidth:1}},
+            scales:{
+              x:{ticks:{color:'#cbd5e1'}, grid:{color:'rgba(255,255,255,.08)'}},
+              y:{position:'left', title:{display:true,text:'Спрос (шт.)',color:'#cbd5e1'}, ticks:{color:'#cbd5e1'}, grid:{color:'rgba(255,255,255,.08)'}},
+              y1:{position:'right', title:{display:true,text:'Выручка (₽)',color:'#cbd5e1'}, ticks:{color:'#cbd5e1'}, grid:{drawOnChartArea:false}}
+            }
+          }
+        });
+        applyVisibility(chOverall);
+      }catch(e){ console.error(e); setErr('Ошибка рендера общего графика: '+e.message); }
+    }
+
+    function applyVisibility(chart){
+      if(!chart) return;
+      chart.data.datasets.forEach(ds=>{
+        const name = (ds.label||'').toLowerCase();
+        const on = !(
+          (name.includes('исторический спрос') && !vis.hd) ||
+          (name.includes('прогноз спроса') && !vis.fd) ||
+          (name.includes('историческая выручка') && !vis.hr) ||
+          (name.includes('прогноз выручки') && !vis.fr) ||
+          (name.includes('тренда') && !vis.tr) ||
+          (name.startsWith('ci ') && !vis.ci)
+        );
+        ds.hidden = !on;
+      });
+      chart.update();
+    }
+    function applyVisibilityAll(){ [chOverall,chCat,chSku].forEach(applyVisibility); }
+
+    function renderSeason(S, type){
+      try{
+        if(!S){ seasonCard.style.display='none'; if(chSeason){ chSeason.destroy(); chSeason=null; } return; }
+        seasonCard.style.display='';
+        if(chSeason){ chSeason.destroy(); chSeason=null; }
+        const m=S.length; const labels = Array.from({length:m},(_,i)=>'S'+(i+1));
+        const disp = type==='multiplicative'? S.map(v=> (v-1)*100) : S.slice();
+        const ctx=seasonCanvas.getContext('2d');
+        chSeason=new Chart(ctx,{type:'bar', data:{labels, datasets:[{label:'Индексы',data:disp,backgroundColor:'rgba(56,189,248,.65)',borderColor:'#38bdf8',borderWidth:1}]},
+          options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{labels:{color:'#e6e8ee'}}}, scales:{x:{ticks:{color:'#cbd5e1'},grid:{color:'rgba(255,255,255,.08)'}}, y:{ticks:{color:'#cbd5e1'}, grid:{color:'rgba(255,255,255,.08)'}}}}});
+      }catch(e){console.warn(e);}
+    }
+
+    function renderCat(cat){
+      try{
+        const ser= byCat.get(cat)||[]; catName.textContent='Категория: '+cat;
+        if(chCat){ chCat.destroy(); chCat=null; }
+        chCat = renderSegmentChart(ser, catCanvas);
+      }catch(e){console.warn(e);}
+    }
+    function renderSku(sku){
+      try{
+        const ser= bySku.get(sku)||[]; skuName.textContent='Товар: '+sku;
+        if(chSku){ chSku.destroy(); chSku=null; }
+        chSku = renderSegmentChart(ser, skuCanvas);
+      }catch(e){console.warn(e);}
+    }
+    function renderSegmentChart(series, canvas){
+      try{
+        const h=parseInt(horizon.value,10)||6, m=parseInt(season.value,10)||12, ciLvl=parseInt(ci.value,10)||95;
+        const opts={h,m,ci:ciLvl,method:method.value,auto:autoParams.checked,log:logMode.checked};
+        const res = forecast(series, opts);
+
+        const last= series[series.length-1]?.dateObj || new Date();
+        const fut=[]; for(let i=1;i<=h;i++){ const dt=new Date(last); dt.setMonth(dt.getMonth()+i); fut.push( mlabel(dt) ); }
+        const combined=[
+          ...series.map(d=>({label:d.label, demand:d.demand, revenue:d.revenue})),
+          ...fut.map((lab,i)=>({label:lab, forecastDemand:res.fD[i], forecastRevenue:res.fR[i], d_ci_low:res.ciD[i][0], d_ci_up:res.ciD[i][1], r_ci_low:res.ciR[i][0], r_ci_up:res.ciR[i][1]}))
+        ];
+
+        const labels=combined.map(d=>d.label);
+        const dHist=combined.map(d=> Number.isFinite(d.demand)? d.demand:null);
+        const rHist=combined.map(d=> Number.isFinite(d.revenue)? d.revenue:null);
+        const dFc  =combined.map(d=> Number.isFinite(d.forecastDemand)?d.forecastDemand:null);
+        const rFc  =combined.map(d=> Number.isFinite(d.forecastRevenue)?d.forecastRevenue:null);
+        const dLow =combined.map(d=> d.d_ci_low ?? null), dUp=combined.map(d=> d.d_ci_up ?? null);
+        const rLow =combined.map(d=> d.r_ci_low ?? null), rUp=combined.map(d=> d.r_ci_up ?? null);
+
+        const ctx=canvas.getContext('2d');
+        const ch=new Chart(ctx,{type:'line', data:{labels, datasets:[
+          {label:'CI спрос (ниж.)', data:dLow, yAxisID:'y', borderColor:'rgba(56,189,248,0)', pointRadius:0, borderWidth:0},
+          {label:`CI спрос ${ci.value}%`, data:dUp, yAxisID:'y', borderColor:'rgba(56,189,248,0)', pointRadius:0, borderWidth:0, fill:{target:'-1', above:'rgba(56,189,248,.12)'}},
+          {label:'Исторический спрос', data:dHist, yAxisID:'y', borderColor:'#38bdf8', backgroundColor:'rgba(56,189,248,.12)', tension:.35, spanGaps:true, pointRadius:0, borderWidth:2},
+          {label:'Прогноз спроса', data:dFc, yAxisID:'y', borderColor:'#38bdf8', backgroundColor:'rgba(56,189,248,.12)', tension:.35, spanGaps:true, pointRadius:0, borderDash:[6,6], borderWidth:2},
+
+          {label:'CI выручка (ниж.)', data:rLow, yAxisID:'y1', borderColor:'rgba(52,211,153,0)', pointRadius:0, borderWidth:0},
+          {label:`CI выручка ${ci.value}%`, data:rUp, yAxisID:'y1', borderColor:'rgba(52,211,153,0)', pointRadius:0, borderWidth:0, fill:{target:'-1', above:'rgba(52,211,153,.12)'}},
+          {label:'Историческая выручка', data:rHist, yAxisID:'y1', borderColor:'#34d399', backgroundColor:'rgba(52,211,153,.12)', tension:.35, spanGaps:true, pointRadius:0, borderWidth:2},
+          {label:'Прогноз выручки', data:rFc, yAxisID:'y1', borderColor:'#34d399', backgroundColor:'rgba(52,211,153,.12)', tension:.35, spanGaps:true, pointRadius:0, borderDash:[6,6], borderWidth:2}
+        ]},
+        options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{labels:{color:'#e6e8ee'}}},
+          scales:{ x:{ticks:{color:'#cbd5e1'},grid:{color:'rgba(255,255,255,.08)'}},
+                   y:{ticks:{color:'#cbd5e1'},grid:{color:'rgba(255,255,255,.08)'}},
+                   y1:{position:'right', ticks:{color:'#cbd5e1'}, grid:{drawOnChartArea:false}} } }});
+        applyVisibility(ch);
+        return ch;
+      }catch(e){ console.warn(e); return null; }
+    }
+
+    function renderABCXYZ(){
+      try{
+        const A = Math.min(0.95, Math.max(0.5, parseFloat(abcA.value)||0.8));
+        const B = Math.min(0.99, Math.max(A+0.01, parseFloat(abcB.value)||0.95));
+        const X = Math.max(0.05, Math.min(1.0, parseFloat(xyzX.value)||0.25));
+        const Y = Math.max(X+0.01, Math.min(2.0, parseFloat(xyzY.value)||0.5));
+        abcA.value=A.toFixed(2); abcB.value=B.toFixed(2); xyzX.value=X.toFixed(2); xyzY.value=Y.toFixed(2);
+
+        // build per SKU monthly demand arrays and totals
+        const totals=new Map(), monthly=new Map();
+        skus.forEach(s=>{
+          const arr=new Array(months.length).fill(0);
+          (bySku.get(s)||[]).forEach(r=>{
+            const idx=months.indexOf(mkey(r.dateObj)); if(idx>=0) arr[idx]=r.demand;
+          });
+          monthly.set(s,arr);
+          const rev=(bySku.get(s)||[]).reduce((acc,r)=>acc+r.revenue,0);
+          const dem=arr.reduce((a,b)=>a+b,0);
+          const cat= (items.find(i=>i.sku===s)?.cat) || '—';
+          totals.set(s,{rev,dem,cat});
+        });
+        const sumAll = Array.from(totals.values()).reduce((s,t)=>s+t.rev,0)||1;
+
+        const list = skus.map(s=>{
+          const t=totals.get(s);
+          const share=t.rev/sumAll;
+          const arr=monthly.get(s)||[];
+          const avg= arr.reduce((a,b)=>a+b,0)/(arr.length||1);
+          let cv=1.0; if(avg>0){ const varr=arr.reduce((a,v)=>a+(v-avg)*(v-avg),0)/(arr.length||1); cv=Math.sqrt(varr)/avg; }
+          let ab; let cum=0;
+          // compute ABC by descending revenue
+          // We'll compute ranks first:
+          return {sku:s,cat:t.cat,rev:t.rev,share,avg,cv};
+        }).sort((a,b)=> b.rev-a.rev);
+
+        // assign ABC by cumulative share
+        let cum=0;
+        list.forEach(it=>{ cum+=it.share; it.ABC = cum<=A?'A': (cum<=B?'B':'C'); });
+        list.forEach(it=>{ it.XYZ = it.cv<=X?'X': (it.cv<=Y?'Y':'Z'); });
+
+        // Matrix
+        const counts={AX:0,AY:0,AZ:0,BX:0,BY:0,BZ:0,CX:0,CY:0,CZ:0};
+        list.forEach(it=> counts[it.ABC+it.XYZ] = (counts[it.ABC+it.XYZ]||0)+1 );
+        const cell=(k)=> `<div class="cell" data-key="${k}"><div class="title">${k}</div><div class="muted">Позиций: <b>${counts[k]||0}</b></div></div>`;
+        matrix.innerHTML = ['AX','AY','AZ','BX','BY','BZ','CX','CY','CZ'].map(cell).join('');
+        const tips={
+          AX:'AX — высокий вклад и стабильность: держите высокий сервис‑уровень, минимальные OOS, короткие циклы пополнения.',
+          AY:'AY — высокий вклад, умеренная вариативность: OTIF‑цели, корректируйте сезонность, следите за промо‑всплесками.',
+          AZ:'AZ — высокий вклад, хаотичный спрос: осторожные пополнения, под заказ, стимулируйте предзаказы.',
+          BX:'BX — средний вклад, стабильные: оптимизация партий и логистики.',
+          BY:'BY — средний вклад, вариативность: настройка частоты поставок, умеренный safety‑stock.',
+          BZ:'BZ — средний вклад, хаотика: сокращайте запас, продавайте из потока, аккуратные промо.',
+          CX:'CX — низкий вклад, стабильные: минимальный склад, long‑tail онлайн.',
+          CY:'CY — низкий вклад, вариативность: короткие партии, проверка ассортимента.',
+          CZ:'CZ — низкий вклад, хаотика: под заказ/ликвидация.'
+        };
+        matrix.querySelectorAll('.cell').forEach(n=> n.addEventListener('click',()=>{ matrixHint.textContent = tips[n.getAttribute('data-key')] || '—'; }));
+
+        // Scatter
+        if(chScatter){ chScatter.destroy(); chScatter=null; }
+        const colors={A:'#22d3ee',B:'#fbbf24',C:'#ef4444'};
+        chScatter = new Chart(scatterCanvas.getContext('2d'),{
+          type:'scatter',
+          data:{datasets:[{label:'SKU', data:list.map(it=>({x:it.cv, y:it.avg, r:Math.max(4, 20*Math.sqrt(it.share)), abc:it.ABC, xyz:it.XYZ, sku:it.sku, cat:it.cat, rev:it.rev})), pointBackgroundColor:list.map(it=>colors[it.ABC]||'#9ca3af'), pointBorderColor:'rgba(255,255,255,.6)'}]},
+          options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}, tooltip:{backgroundColor:'rgba(18,19,24,.9)', titleColor:'#e5e7eb', bodyColor:'#cbd5e1',
+            callbacks:{label:(ctx)=>{const d=ctx.raw; return [` ${d.sku} [${d.abc}${d.xyz}]`,` Категория: ${d.cat}`,` CV: ${d.x.toFixed(2)} • Avg: ${fmtNum(d.y)}`,` Доля: ${(Math.min(99.9, d.r*d.r/1e18)*100||0).toFixed(1)}% • Выручка: ${fmtCur(d.rev)}`]; }}}}, scales:{x:{title:{display:true,text:'CV',color:'#cbd5e1'},ticks:{color:'#cbd5e1'},grid:{color:'rgba(255,255,255,.08)'}}, y:{title:{display:true,text:'Avg/мес',color:'#cbd5e1'},ticks:{color:'#cbd5e1'},grid:{color:'rgba(255,255,255,.08)'}}}}
+        });
+
+        // Table
+        tableBody.innerHTML = list.map(it=> `<tr><td>${it.sku}</td><td>${it.cat}</td><td><span class="tag ${it.ABC}">${it.ABC}</span></td><td><span class="tag ${it.XYZ}">${it.XYZ}</span></td><td>${fmtCur(it.rev)}</td><td>${(it.share*100).toFixed(1)}%</td><td>${it.cv.toFixed(2)}</td><td>${fmtNum(it.avg)}</td></tr>`).join('');
+      }catch(e){ console.warn(e); }
+    }
+
+    // Events
+    horizon.addEventListener('input',()=> hval.textContent=horizon.value);
+    backtest.addEventListener('input',()=> btval.textContent=backtest.value);
+    ;[method, season, ci, autoParams, logMode, mawin, backtest].forEach(el=> el.addEventListener('change', ()=>{ mbadge.textContent = method.value==='auto'?'Auto • выбирается лучшая модель':'Ручной выбор'; renderAll(); }));
+    btnRecalc.addEventListener('click', renderAll);
+
+    btnCSV.addEventListener('click', ()=>{
+      if(!combinedOverall.length) return;
+      const rows=[['date','forecast_demand','ci_d_low','ci_d_up','forecast_revenue','ci_r_low','ci_r_up']];
+      combinedOverall.forEach(r=>{
+        if(typeof r.forecastDemand==='number'||typeof r.forecastRevenue==='number'){
+          rows.push([r.label, Math.round(r.forecastDemand||0), Math.round(r.d_ci_low||0), Math.round(r.d_ci_up||0), Math.round(r.forecastRevenue||0), Math.round(r.r_ci_low||0), Math.round(r.r_ci_up||0)]);
+        }
+      });
+      const csv=rows.map(r=>r.join(',')).join('\n');
+      const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+      const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='forecast_overall.csv'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    });
+
+    btnPDF.addEventListener('click', async ()=>{
+      try{
+        if(!combinedOverall.length) return;
+        const { jsPDF } = window.jspdf;
+        const pdf=new jsPDF({unit:'pt',format:'a4'}); const pageW=pdf.internal.pageSize.getWidth(); let y=40;
+        pdf.setFont('helvetica','bold'); pdf.setFontSize(16); pdf.text('Отчёт по прогнозу',40,y); y+=18;
+        pdf.setFont('helvetica','normal'); pdf.setFontSize(10); pdf.text(`Файл: ${fname.textContent} | Строк: ${rcount.textContent}`,40,y); y+=18;
+
+        pdf.setFontSize(11);
+        pdf.text(`Прогноз выручки: ${$('#k-rev').textContent}`,40,y); y+=14;
+        pdf.text(`Прогноз спроса: ${$('#k-dem').textContent}`,40,y); y+=14;
+        pdf.text(`Рост спроса: ${$('#k-grow').textContent}`,40,y); y+=16;
+
+        async function addCanvas(cnv, caption){
+          if(!cnv) return;
+          const img=cnv.toDataURL('image/png',1.0);
+          const w=pageW-80, ratio=cnv.height/cnv.width, h=w*ratio;
+          if(y+h+40>pdf.internal.pageSize.getHeight()){ pdf.addPage(); y=40; }
+          if(caption){ pdf.setFont('helvetica','bold'); pdf.setFontSize(12); pdf.text(caption,40,y); y+=14; }
+          pdf.addImage(img,'PNG',40,y,w,h); y+=h+14;
+        }
+        await addCanvas($('#chart-overall'), 'Общий график');
+        if(chSeason) await addCanvas($('#chart-season'), 'Сезонность');
+        if(chCat)    await addCanvas($('#chart-cat'),    'Категория');
+        if(chSku)    await addCanvas($('#chart-sku'),    'Товар');
+        if(chScatter)await addCanvas($('#chart-scatter'),'ABC-XYZ Scatter');
+
+        pdf.save('forecast_report.pdf');
+      }catch(e){ console.error(e); setErr('Ошибка экспорта PDF: '+e.message); }
+    });
+
+  })();
+  </script>
+</body>
+</html>
